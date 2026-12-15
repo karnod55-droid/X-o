@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import android.view.*;
+import android.view.GestureDetector;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.*;
 import android.graphics.Color;
@@ -25,6 +26,8 @@ public class MainActivity extends Activity {
     private final Map<String,List<Voice>> voicesByLang=new HashMap<>();
     private final Map<String,String> selectedVoice=new HashMap<>();
     private LinearLayout root;
+    private int focusIndex=0;
+    private GestureDetector gameGestures;
 
     @Override public void onCreate(Bundle b){super.onCreate(b);Arrays.fill(cells,"");buildMenu();initTts();}
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
@@ -64,11 +67,29 @@ public class MainActivity extends Activity {
     private void buildGame(){
         screen="game";base("✦  KRESTIK-NOLIK  ✦");
         status=text(tr("Игра началась. Ваш ход — крестики.","O‘yin boshlandi. Siz krestikdasiz."),18,Color.WHITE,true);status.setGravity(Gravity.CENTER);status.setPadding(dp(12),dp(14),dp(12),dp(14));status.setBackground(bg(0xff202947,16));root.addView(status,new LinearLayout.LayoutParams(-1,-2));root.addView(gap(14));
+        gameGestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
+            @Override public boolean onDown(MotionEvent e){return true;}
+            @Override public boolean onFling(MotionEvent e1,MotionEvent e2,float velocityX,float velocityY){
+                float dx=e2.getX()-e1.getX();
+                if(Math.abs(dx)>dp(45) && Math.abs(dx)>Math.abs(e2.getY()-e1.getY())){
+                    focusIndex=Math.max(0,Math.min(8,focusIndex+(dx<0?1:-1)));
+                    speak(cellDescription(focusIndex));
+                    for(int j=0;j<9;j++)squares[j].setBackground(bg(j==focusIndex?0xff6658df:0xff394a78,15));
+                    return true;
+                }
+                return false;
+            }
+            @Override public boolean onDoubleTap(MotionEvent e){play(focusIndex);return true;}
+        });
         GridLayout board=new GridLayout(this);board.setColumnCount(3);board.setRowCount(3);board.setPadding(dp(4),dp(4),dp(4),dp(4));board.setBackground(bg(0xff28345b,22));
         for(int i=0;i<9;i++){
             final int index=i;Button b=new Button(this);squares[i]=b;b.setText("·");b.setTextSize(38);b.setTypeface(null,Typeface.BOLD);b.setTextColor(Color.WHITE);b.setAllCaps(false);b.setBackground(bg(0xff394a78,15));
             b.setContentDescription(cellDescription(i));b.setFocusable(true);b.setFocusableInTouchMode(true);b.setClickable(true);b.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            b.setOnClickListener(v->play(index));
+            b.setOnClickListener(null);
+            b.setOnTouchListener((v,event)->{
+                if(event.getAction()==MotionEvent.ACTION_DOWN) focusIndex=index;
+                return gameGestures!=null && gameGestures.onTouchEvent(event);
+            });
             GridLayout.LayoutParams p=new GridLayout.LayoutParams();p.width=0;p.height=dp(104);p.columnSpec=GridLayout.spec(i%3,1,1f);p.rowSpec=GridLayout.spec(i/3);p.setMargins(dp(4),dp(4),dp(4),dp(4));board.addView(b,p);
         }
         board.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);root.addView(board,new LinearLayout.LayoutParams(-1,-2));root.addView(gap(12));
@@ -76,8 +97,10 @@ public class MainActivity extends Activity {
         Button restart=action(tr("Новая игра","Yangi o‘yin"));restart.setOnClickListener(v->newGame());Button read=action(tr("Озвучить поле","Doskani o‘qi"));read.setOnClickListener(v->readBoard());
         LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-2,1);bp.setMargins(dp(3),0,dp(3),0);actions.addView(restart,bp);actions.addView(read,bp);root.addView(actions);
         root.addView(gap(12));addMenu(tr("В главное меню","Bosh menyuga"),()->buildMenu());
-        speak(tr("Игровое поле. Свайпайте влево или вправо для перехода между клетками. Двойное касание выбирает клетку.","O‘yin maydoni. Kataklar orasida yurish uchun chapga yoki o‘ngga suring. Tanlash uchun ikki marta bosing."));
-        squares[0].sendAccessibilityEvent(8);
+        focusIndex=0;
+        squares[0].setBackground(bg(0xff6658df,15));
+        speak(tr("Игровое поле. Свайп вправо — следующая клетка, свайп влево — предыдущая. Двойное касание ставит знак.","O‘yin maydoni. O‘ngga surish — keyingi katak, chapga surish — oldingi katak. Ikki marta tegish belgini qo‘yadi."));
+        squares[0].announceForAccessibility(cellDescription(0));
     }
     private View gap(int h){View v=new View(this);v.setLayoutParams(new LinearLayout.LayoutParams(1,dp(h)));return v;}
     private String tr(String ru,String uz){return lang.equals("ru")?ru:uz;}
